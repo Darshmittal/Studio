@@ -134,10 +134,16 @@ def build_reel(jobdir, files, title, description, contact, jobid):
                 "-c:a", "aac", "-shortest", str(segment)
             ])
         else:
+            # Add a silent AAC track so every segment has the same audio
+            # stream layout before concat demuxing (photo/end-card segments
+            # already contain silent stereo AAC audio).
             run([
-                ff, "-y", "-i", str(src), "-t", "25",
+                ff, "-y", "-i", str(src),
+                "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+                "-map", "0:v:0", "-map", "1:a:0", "-t", "25",
                 "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,format=yuv420p",
-                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "25",
+                "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "25",
+                "-c:a", "aac", "-ar", "44100", "-ac", "2", "-shortest",
                 "-movflags", "+faststart", str(segment)
             ])
         segments.append(segment)
