@@ -49,7 +49,7 @@ def login_required(fn):
 def storage_upload(path, data, content_type):
     supabase.storage.from_(BUCKET).upload(
         path, data,
-        file_options={"content-type": content_type, "upsert": "true"}
+        file_options={"content-type": content_type, "upsert": "false"}
     )
 
 
@@ -61,6 +61,14 @@ def load_meta(jid):
 def save_meta(meta):
     data = json.dumps(meta, ensure_ascii=False).encode("utf-8")
     storage_upload(f"jobs/{meta['id']}/meta.json", data, "application/json")
+
+
+def is_approved(jid):
+    try:
+        supabase.storage.from_(BUCKET).download(f"jobs/{jid}/approved.txt")
+        return True
+    except Exception:
+        return False
 
 
 def get_ffmpeg():
@@ -212,6 +220,7 @@ def index():
                 continue
             try:
                 meta = load_meta(jid)
+                meta["approved"] = is_approved(jid)
                 jobs.append(meta)
             except Exception:
                 continue
@@ -293,9 +302,9 @@ def create():
 @login_required
 def approve(jid):
     try:
-        meta = load_meta(jid)
-        meta["approved"] = True
-        save_meta(meta)
+        load_meta(jid)
+        if not is_approved(jid):
+            storage_upload(f"jobs/{jid}/approved.txt", b"approved", "text/plain")
         flash("Approved. You can now download and post it to Instagram.")
     except Exception:
         flash("Could not approve this Reel. Please try again.")
