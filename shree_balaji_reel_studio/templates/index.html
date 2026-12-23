@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shree Balaji Traders | Reel Studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f1ea;color:#211f1c;font-family:Arial,sans-serif}
+header{background:#211f1c;color:#f4d9ac;padding:26px 18px;text-align:center}header h1{font-size:23px;letter-spacing:1px;margin:0 0 6px}header p{color:#e8ddce;margin:0;font-size:13px}
+main{max-width:760px;margin:24px auto;padding:0 14px}.panel{background:white;border:1px solid #e6ded2;border-radius:16px;padding:20px;margin-bottom:18px;box-shadow:0 5px 20px #2b1b0d0a}
+h2{font-size:18px;margin:0 0 14px}.hint{font-size:13px;color:#71695f;line-height:1.5}
+label{display:block;font-size:13px;font-weight:bold;margin:14px 0 6px}input,textarea{width:100%;border:1px solid #d8d0c6;border-radius:9px;padding:12px;font:inherit;background:#fff}input[type=file]{padding:10px}
+button,.download{background:#8b5e2b;color:white;border:0;border-radius:9px;padding:12px 16px;font-weight:bold;cursor:pointer;text-decoration:none;display:inline-block;margin-top:14px}
+button.secondary{background:#3c3935}.flash{background:#fff2d9;border:1px solid #e8d2a9;border-radius:9px;padding:12px;margin-bottom:12px;font-size:14px}
+.job{border-top:1px solid #eee5da;padding:16px 0}.job:first-of-type{border:0}.status{font-size:12px;font-weight:bold;color:#96682f}.status.ok{color:#28784a}
+pre{white-space:pre-wrap;background:#f8f5f0;border-radius:8px;padding:12px;font:13px/1.5 Arial}.actions{display:flex;gap:8px;flex-wrap:wrap}
+</style></head><body>
+<header><h1>SHREE BALAJI TRADERS</h1><p>AI-assisted Instagram Reel Studio · Upload → Create → Review → Post</p></header>
+<main>
+{% with messages=get_flashed_messages() %}{% for m in messages %}<div class="flash">{{m}}</div>{% endfor %}{% endwith %}
+<section class="panel"><h2>① Create a new product Reel</h2>
+<p class="hint">Select one product video and 2–3 photos. You can also upload photos only. Use clear, well-lit shots. Your original article footage is kept; AI does not redesign the product.</p>
+<form action="/create" method="post" enctype="multipart/form-data">
+<label>Product video and photos</label><input type="file" name="media" accept="video/mp4,video/quicktime,image/jpeg,image/png,image/webp" multiple required>
+<label>Article name / type (optional)</label><input name="title" placeholder="e.g. Ladies cotton kurti set">
+<label>Product details (optional)</label><textarea name="description" rows="2" placeholder="e.g. Soft cotton, floral print, available in multiple sizes"></textarea>
+<label>WhatsApp / contact (optional)</label><input name="contact" placeholder="Add shop contact number or leave blank">
+<button type="submit">Generate my Instagram Reel</button>
+</form>
+</section>
+<section class="panel"><h2>② Review & approve</h2><p class="hint">Generated videos stay in review until you approve them. Download the video and caption, then post manually to Instagram.</p>
+{% if not jobs %}<p class="hint">No Reels yet. Your generated content will appear here.</p>{% endif %}
+{% for j in jobs %}<div class="job">
+<div><strong>Reel {{j.id}}</strong> · <span class="status {% if j.approved %}ok{% endif %}">{% if j.approved %}APPROVED{% else %}AWAITING APPROVAL{% endif %}</span></div>
+<video controls playsinline style="width:100%;max-height:480px;background:#111;border-radius:10px;margin-top:12px" src="/download/{{j.video}}"></video>
+<h3 style="font-size:14px">Suggested Instagram caption</h3><pre>{{j.caption}}</pre>
+<div class="actions"><a class="download" href="/download/{{j.video}}">Download Reel</a><a class="download" href="/caption/{{j.id}}">Download caption</a>
+{% if not j.approved %}<form method="post" action="/approve/{{j.id}}" onsubmit="return confirm('Approve this Reel for posting?')"><button class="secondary">Approve for posting</button></form>{% endif %}</div>
+</div>{% endfor %}
+</section>
+<p class="hint">Private MVP: keep this app behind a login before exposing it to the public internet. Background music can be added in Instagram using licensed audio.</p>
+</main></body></html>
