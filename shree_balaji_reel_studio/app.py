@@ -120,7 +120,7 @@ def make_end_card(dest, contact):
 
 
 def run(cmd):
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout)[-1800:])
 
@@ -138,7 +138,7 @@ def build_reel(jobdir, files, title, description, contact, jobid):
                 ff, "-y", "-loop", "1", "-i", str(branded),
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
                 "-t", "3.2", "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
-                "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
+                "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-threads", "2", "-tune", "stillimage",
                 "-c:a", "aac", "-shortest", str(segment)
             ])
         else:
@@ -163,7 +163,7 @@ def build_reel(jobdir, files, title, description, contact, jobid):
         ff, "-y", "-loop", "1", "-i", str(end_image),
         "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
         "-t", "2.5", "-vf", "scale=1080:1920,format=yuv420p", "-r", "30",
-        "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-threads", "2", "-tune", "stillimage",
         "-c:a", "aac", "-shortest", str(end_segment)
     ])
     segments.append(end_segment)
