@@ -279,8 +279,8 @@ create policy tenants_select_member on public.tenants
   for select to authenticated using (public.is_tenant_member(id));
 create policy tenants_update_admin on public.tenants
   for update to authenticated
-  using (exists (select 1 from public.tenant_members tm where tm.tenant_id = id and tm.user_id = auth.uid() and tm.role in ('owner','admin') and tm.status = 'active'))
-  with check (exists (select 1 from public.tenant_members tm where tm.tenant_id = id and tm.user_id = auth.uid() and tm.role in ('owner','admin') and tm.status = 'active'));
+  using (exists (select 1 from public.tenant_members tm where tm.tenant_id = tenants.id and tm.user_id = auth.uid() and tm.role in ('owner','admin') and tm.status = 'active'))
+  with check (exists (select 1 from public.tenant_members tm where tm.tenant_id = tenants.id and tm.user_id = auth.uid() and tm.role in ('owner','admin') and tm.status = 'active'));
 
 create policy tenant_members_select_member on public.tenant_members
   for select to authenticated using (public.is_tenant_member(tenant_id));
@@ -327,5 +327,18 @@ create policy audit_logs_select_admin on public.audit_logs
         and tm.status = 'active'
     )
   );
+
+
+-- Explicit API privileges. RLS policies above still decide which rows/actions are allowed.
+grant select, update on public.tenants to authenticated;
+grant select on public.tenant_members to authenticated;
+grant select, insert, update, delete on public.brand_profiles to authenticated;
+grant select, insert, update, delete on public.products to authenticated;
+grant select, insert, update, delete on public.reel_projects to authenticated;
+grant select, insert, update, delete on public.media_assets to authenticated;
+grant select on public.render_jobs to authenticated;
+grant select, insert on public.approvals to authenticated;
+grant select on public.usage_records to authenticated;
+grant select on public.audit_logs to authenticated;
 
 commit;
