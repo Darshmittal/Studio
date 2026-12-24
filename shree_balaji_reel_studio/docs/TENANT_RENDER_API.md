@@ -23,7 +23,7 @@ MP4 under:
 
 `{tenant_id}/projects/{project_id}/renders/{render_job_id}/review.mp4`
 
-The rendered file is registered as a `media_assets` row with kind `rendered_video`.
+The rendered file is registered as a `media_assets` row with kind `rendered_video`. Brand text and captions use the tenant's `brand_profiles.display_name`, falling back to the tenant name; the legacy Shree Balaji Traders label is never used for another tenant.
 The project transitions to `rendering`, then `ready_for_review` on success or
 `failed` on failure. Caption text is stored on the project.
 
@@ -45,11 +45,13 @@ or `failed`.
 2. Editor starts a render; expect 201 and a render-job ID.
 3. Poll job status; expect `succeeded`, progress 100.
 4. Confirm project status is `ready_for_review` and a rendered_video asset exists.
-5. Tenant B cannot start a render for Tenant A's project.
-6. Tenant B cannot retrieve Tenant A's render-job status.
-7. Viewer cannot start a render (403).
-8. Missing/invalid token returns 401.
-9. Repeat the same idempotency key; it must not create a second job.
+5. Confirm the generated video and caption use Tenant A's brand name, not the Shree Balaji Traders default.
+6. Confirm Tenant B renders with Tenant B's own brand name.
+7. Tenant B cannot start a render for Tenant A's project.
+8. Tenant B cannot retrieve Tenant A's render-job status.
+9. Viewer cannot start a render (403).
+10. Missing/invalid token returns 401.
+11. Repeat the same idempotency key; it must not create a second job.
 
 ## Operational note
 
