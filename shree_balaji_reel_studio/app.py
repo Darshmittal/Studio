@@ -21,6 +21,7 @@ from tenant_auth import (
     TenantAccessDenied,
     resolve_tenant_context,
 )
+from tenant_media import register_tenant_media_routes
 
 SHOP = "SHREE BALAJI TRADERS"
 ALLOWED = {".mp4", ".mov", ".m4v", ".jpg", ".jpeg", ".png", ".webp"}
@@ -40,6 +41,7 @@ SUPABASE_KEY = os.environ["SUPABASE_KEY"]
 BUCKET = os.environ.get("SUPABASE_BUCKET", "reel-media")
 APP_PASSWORD = os.environ["APP_PASSWORD"]
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+register_tenant_media_routes(app, supabase, BUCKET)
 
 
 def login_required(fn):
