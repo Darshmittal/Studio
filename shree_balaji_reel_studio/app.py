@@ -215,6 +215,133 @@ def api_me():
         return jsonify({"error": "identity_service_unavailable"}), 503
 
 
+
+def _api_tenant_context():
+    """Resolve the caller's active membership for the tenant selected in headers."""
+    try:
+        return resolve_tenant_context(
+            supabase,
+            request.headers.get("Authorization"),
+            request.headers.get("X-Tenant-ID"),
+        ), None
+    except AuthenticationRequired:
+        return None, (jsonify({"error": "authentication_required"}), 401)
+    except TenantAccessDenied:
+        return None, (jsonify({"error": "tenant_access_denied"}), 403)
+    except Exception:
+        app.logger.exception("Tenant authorization lookup failed")
+        return None, (jsonify({"error": "identity_service_unavailable"}), 503)
+
+
+def _project_response(project):
+    """Return only the project fields intended for the tenant API."""
+    fields = (
+        "id", "tenant_id", "product_id", "created_by", "title",
+        "description", "contact_details", "language", "template_key",
+        "status", "caption", "approved_at", "approved_by",
+        "created_at", "updated_at",
+    )
+    return {key: project.get(key) for key in fields}
+
+
+@app.route("/api/projects", methods=["GET"])
+def api_list_projects():
+    """List projects belonging only to the authenticated caller's selected tenant."""
+    context, error = _api_tenant_context()
+    if error:
+        return error
+
+    try:
+        response = (
+            supabase.table("reel_projects")
+            .select(
+                "id, tenant_id, product_id, created_by, title, description, "
+                "contact_details, language, template_key, status, caption, "
+                "approved_at, approved_by, created_at, updated_at"
+            )
+            .eq("tenant_id", context.tenant_id)
+            .order("created_at", desc=True)
+            .limit(100)
+            .execute()
+        )
+        return jsonify({
+            "tenant_id": context.tenant_id,
+            "projects": [_project_response(row) for row in (response.data or [])],
+        }), 200
+    except Exception:
+        app.logger.exception("Tenant project listing failed")
+        return jsonify({"error": "project_service_unavailable"}), 503
+
+
+@app.route("/api/projects", methods=["POST"])
+def api_create_project():
+    """Create a draft project after verifying tenant membership and editor role."""
+    context, error = _api_tenant_context()
+    if error:
+        return error
+    if context.role not in {"owner", "admin", "editor"}:
+        return jsonify({"error": "insufficient_role"}), 403
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "invalid_request_body"}), 400
+
+    allowed = {"title", "description", "contact_details", "language", "template_key", "product_id"}
+    if set(payload) - allowed:
+        return jsonify({"error": "unsupported_fields"}), 400
+
+    title = payload.get("title")
+    description = payload.get("description")
+    language = payload.get("language", "hi")
+    template_key = payload.get("template_key")
+    contact_details = payload.get("contact_details", {})
+    product_id = payload.get("product_id")
+
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 160:
+        return jsonify({"error": "invalid_title"}), 400
+    if description is not None and (not isinstance(description, str) or len(description) > 2000):
+        return jsonify({"error": "invalid_description"}), 400
+    if not isinstance(language, str) or not language.strip() or len(language) > 10:
+        return jsonify({"error": "invalid_language"}), 400
+    if template_key is not None and (not isinstance(template_key, str) or len(template_key) > 80):
+        return jsonify({"error": "invalid_template_key"}), 400
+    if not isinstance(contact_details, dict) or len(json.dumps(contact_details)) > 4000:
+        return jsonify({"error": "invalid_contact_details"}), 400
+    if product_id is not None:
+        try:
+            product_id = str(uuid.UUID(str(product_id)))
+        except (ValueError, TypeError, AttributeError):
+            return jsonify({"error": "invalid_product_id"}), 400
+
+    project = {
+        "tenant_id": context.tenant_id,
+        "created_by": context.user_id,
+        "title": title.strip(),
+        "description": description.strip() if isinstance(description, str) else None,
+        "contact_details": contact_details,
+        "language": language.strip(),
+        "template_key": template_key.strip() if isinstance(template_key, str) else None,
+        "status": "draft",
+    }
+    if product_id:
+        project["product_id"] = product_id
+
+    try:
+        response = (
+            supabase.table("reel_projects")
+            .insert(project)
+            .execute()
+        )
+        if not response.data:
+            app.logger.error("Project insert returned no row for tenant %s", context.tenant_id)
+            return jsonify({"error": "project_creation_failed"}), 503
+        return jsonify({"project": _project_response(response.data[0])}), 201
+    except Exception:
+        # Do not expose database details, SQL, or tenant identifiers in errors.
+        app.logger.exception("Tenant project creation failed")
+        return jsonify({"error": "project_creation_failed"}), 503
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
