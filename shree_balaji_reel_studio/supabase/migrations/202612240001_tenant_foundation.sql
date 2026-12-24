@@ -82,7 +82,7 @@ create table if not exists public.reel_projects (
   updated_at timestamptz not null default now(),
   unique (tenant_id, id),
   foreign key (tenant_id, product_id)
-    references public.products(tenant_id, id) on delete set null
+    references public.products(tenant_id, id) on delete restrict
 );
 
 create index if not exists idx_reel_projects_tenant_created
@@ -163,7 +163,7 @@ create table if not exists public.usage_records (
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   foreign key (tenant_id, project_id)
-    references public.reel_projects(tenant_id, id) on delete set null
+    references public.reel_projects(tenant_id, id) on delete cascade
 );
 
 create index if not exists idx_usage_records_tenant_period
