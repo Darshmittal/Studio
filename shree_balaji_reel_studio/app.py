@@ -22,6 +22,7 @@ from tenant_auth import (
     resolve_tenant_context,
 )
 from tenant_media import register_tenant_media_routes
+from tenant_render import register_tenant_render_routes
 
 SHOP = "SHREE BALAJI TRADERS"
 ALLOWED = {".mp4", ".mov", ".m4v", ".jpg", ".jpeg", ".png", ".webp"}
@@ -525,6 +526,9 @@ def caption(jid):
 def too_large(_error):
     flash("The total upload is too large. Please upload fewer or smaller files.")
     return redirect(url_for("index"))
+
+
+register_tenant_render_routes(app, supabase, BUCKET, build_reel, make_caption)
 
 
 if __name__ == "__main__":
