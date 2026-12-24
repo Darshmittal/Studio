@@ -324,6 +324,22 @@ def api_create_project():
         "status": "draft",
     }
     if product_id:
+        try:
+            product_rows = (
+                supabase.table("products")
+                .select("id")
+                .eq("tenant_id", context.tenant_id)
+                .eq("id", product_id)
+                .eq("is_active", True)
+                .limit(1)
+                .execute()
+                .data
+            )
+        except Exception:
+            app.logger.exception("Tenant product validation failed")
+            return jsonify({"error": "project_service_unavailable"}), 503
+        if not product_rows:
+            return jsonify({"error": "invalid_product_id"}), 400
         project["product_id"] = product_id
 
     try:
