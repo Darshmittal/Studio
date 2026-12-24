@@ -132,6 +132,27 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
                     local_path.write_bytes(raw)
                     local_files.append(local_path)
 
+                brand_rows = (
+                    supabase.table("brand_profiles")
+                    .select("display_name")
+                    .eq("tenant_id", context.tenant_id)
+                    .limit(1)
+                    .execute()
+                    .data
+                )
+                if brand_rows and brand_rows[0].get("display_name"):
+                    brand_name = brand_rows[0]["display_name"]
+                else:
+                    tenant_rows = (
+                        supabase.table("tenants")
+                        .select("name")
+                        .eq("id", context.tenant_id)
+                        .limit(1)
+                        .execute()
+                        .data
+                    )
+                    brand_name = tenant_rows[0]["name"] if tenant_rows else "Your Business"
+
                 details = project.get("contact_details") or {}
                 if isinstance(details, dict):
                     contact = str(details.get("whatsapp") or details.get("phone") or details.get("contact") or "")
@@ -139,7 +160,7 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
                     contact = str(details)
                 title = project.get("title") or "New Collection"
                 description = project.get("description") or "Fresh collection available"
-                output = build_reel(workdir, local_files, title, description, contact, job_id)
+                output = build_reel(workdir, local_files, title, description, contact, job_id, brand_name)
                 output_bytes = output.read_bytes()
                 if len(output_bytes) > MAX_RENDER_BYTES:
                     raise ValueError("render_too_large")
@@ -173,7 +194,7 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
                         current_app.logger.exception("Failed to clean up orphaned rendered video")
                     raise
 
-                caption = make_caption(title, description, contact)
+                caption = make_caption(title, description, contact, brand_name)
                 supabase.table("reel_projects").update({
                     "status": "ready_for_review",
                     "caption": caption,
