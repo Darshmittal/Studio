@@ -113,13 +113,13 @@ def make_branded_image(src, dest, title, subtitle, brand_name=SHOP):
     canvas.save(dest, quality=92)
 
 
-def make_end_card(dest, contact, brand_name=SHOP):
+def make_end_card(dest, contact, brand_name=SHOP, category_label="Your Collection"):
     im = Image.new("RGB", (1080, 1920), (24, 22, 22))
     d = ImageDraw.Draw(im)
     d.rectangle((45, 45, 1035, 1875), outline=(205, 165, 105), width=4)
     d.text((90, 650), "NEW COLLECTION", font=font(48, True), fill=(224, 196, 151))
     d.text((90, 760), brand_name, font=font(62, True), fill="white")
-    d.text((90, 900), "Wholesale Clothing", font=font(38), fill=(232, 220, 204))
+    d.text((90, 900), category_label, font=font(38), fill=(232, 220, 204))
     d.text((90, 1080), "DM us for catalogue & details", font=font(34), fill=(224, 196, 151))
     if contact.strip():
         d.text((90, 1170), contact[:50], font=font(32, True), fill="white")
@@ -133,7 +133,7 @@ def run(cmd):
         raise RuntimeError((result.stderr or result.stdout)[-1800:])
 
 
-def build_reel(jobdir, files, title, description, contact, jobid, brand_name=SHOP):
+def build_reel(jobdir, files, title, description, contact, jobid, brand_name=SHOP, category_label="Your Collection"):
     ff = get_ffmpeg()
     segments = []
     for i, src in enumerate(files):
@@ -165,7 +165,7 @@ def build_reel(jobdir, files, title, description, contact, jobid, brand_name=SHO
         segments.append(segment)
 
     end_image = jobdir / "endcard.jpg"
-    make_end_card(end_image, contact, brand_name)
+    make_end_card(end_image, contact, brand_name, category_label)
     end_segment = jobdir / "endcard.mp4"
     run([
         ff, "-y", "-loop", "1", "-i", str(end_image),
@@ -190,7 +190,7 @@ def make_caption(title, description, contact, brand_name=SHOP):
     return (
         f"✨ NEW ARRIVAL at {brand_name} ✨\n\n"
         f"{product} — {desc}\n\n"
-        f"Wholesale collection | Enquiries welcome.{cta}\n\n"
+        f"Discover what’s new | Enquiries welcome.{cta}\n\n"
         "#NewCollection #ShopNow #SmallBusinessIndia"
     )
 
