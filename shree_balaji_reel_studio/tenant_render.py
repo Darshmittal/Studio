@@ -73,7 +73,7 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
             if idempotency_key:
                 existing = (
                     supabase.table("render_jobs")
-                    .select("id, status, progress_percent")
+                    .select("id, project_id, status, progress_percent")
                     .eq("tenant_id", context.tenant_id)
                     .eq("idempotency_key", idempotency_key)
                     .limit(1)
@@ -81,7 +81,12 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
                     .data
                 )
                 if existing:
+                    if existing[0].get("project_id") != project_id:
+                        return jsonify({"error": "idempotency_key_conflict"}), 409
                     return jsonify({"render_job": existing[0], "idempotent_replay": True}), 200
+
+            if project.get("status") not in {"draft", "changes_requested", "failed"}:
+                return jsonify({"error": "project_not_renderable", "status": project.get("status")}), 409
 
             assets = (
                 supabase.table("media_assets")
