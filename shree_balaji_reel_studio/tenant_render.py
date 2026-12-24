@@ -140,18 +140,33 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
                     .execute()
                     .data
                 )
-                if brand_rows and brand_rows[0].get("display_name"):
-                    brand_name = brand_rows[0]["display_name"]
-                else:
-                    tenant_rows = (
-                        supabase.table("tenants")
-                        .select("name")
-                        .eq("id", context.tenant_id)
-                        .limit(1)
-                        .execute()
-                        .data
-                    )
-                    brand_name = tenant_rows[0]["name"] if tenant_rows else "Your Business"
+                tenant_rows = (
+                    supabase.table("tenants")
+                    .select("name, business_category")
+                    .eq("id", context.tenant_id)
+                    .limit(1)
+                    .execute()
+                    .data
+                )
+                tenant = tenant_rows[0] if tenant_rows else {}
+                brand_name = (
+                    brand_rows[0]["display_name"]
+                    if brand_rows and brand_rows[0].get("display_name")
+                    else tenant.get("name", "Your Business")
+                )
+                category = (tenant.get("business_category") or "other").strip().lower()
+                category_labels = {
+                    "clothing": "Fashion & Apparel",
+                    "apparel": "Fashion & Apparel",
+                    "jewellery": "Jewellery",
+                    "jewelry": "Jewellery",
+                    "footwear": "Footwear",
+                    "restaurant": "Food & Dining",
+                    "food": "Food & Dining",
+                    "salon": "Beauty & Wellness",
+                    "beauty": "Beauty & Wellness",
+                }
+                category_label = category_labels.get(category, "Your Collection")
 
                 details = project.get("contact_details") or {}
                 if isinstance(details, dict):
@@ -160,7 +175,7 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
                     contact = str(details)
                 title = project.get("title") or "New Collection"
                 description = project.get("description") or "Fresh collection available"
-                output = build_reel(workdir, local_files, title, description, contact, job_id, brand_name)
+                output = build_reel(workdir, local_files, title, description, contact, job_id, brand_name, category_label)
                 output_bytes = output.read_bytes()
                 if len(output_bytes) > MAX_RENDER_BYTES:
                     raise ValueError("render_too_large")
