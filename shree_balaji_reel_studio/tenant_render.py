@@ -3,7 +3,6 @@
 The current renderer runs synchronously as a first vertical slice. The persisted
 render_jobs contract is designed to move execution to a background worker later.
 """
-import json
 import tempfile
 import uuid
 from pathlib import Path, PurePosixPath
@@ -109,9 +108,7 @@ def register_tenant_render_routes(app, supabase, bucket, build_reel, make_captio
                 "idempotency_key": idempotency_key,
                 "attempt_count": 1,
                 "progress_percent": 5,
-                "started_at": "now()",
             }
-            # Use a normal timestamp value; Supabase/PostgREST handles ISO strings.
             from datetime import datetime, timezone
             job_payload["started_at"] = datetime.now(timezone.utc).isoformat()
             created = supabase.table("render_jobs").insert(job_payload).execute()
