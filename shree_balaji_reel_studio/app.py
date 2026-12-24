@@ -11,11 +11,16 @@ from pathlib import Path
 import imageio_ffmpeg
 from flask import (
     Flask, request, redirect, url_for, render_template, send_file,
-    flash, session
+    flash, session, jsonify
 )
 from PIL import Image, ImageDraw, ImageFont
 from werkzeug.utils import secure_filename
 from supabase import create_client
+from tenant_auth import (
+    AuthenticationRequired,
+    TenantAccessDenied,
+    resolve_tenant_context,
+)
 
 SHOP = "SHREE BALAJI TRADERS"
 ALLOWED = {".mp4", ".mov", ".m4v", ".jpg", ".jpeg", ".png", ".webp"}
@@ -185,6 +190,29 @@ def make_caption(title, description, contact):
         f"Wholesale collection | Enquiries welcome.{cta}\n\n"
         "#ShreeBalajiTraders #WholesaleClothing #KotaShopping #EthnicWear #NewCollection"
     )
+
+
+@app.route("/api/me", methods=["GET"])
+def api_me():
+    """Return the authenticated user and their membership in the selected tenant."""
+    try:
+        context = resolve_tenant_context(
+            supabase,
+            request.headers.get("Authorization"),
+            request.headers.get("X-Tenant-ID"),
+        )
+        return jsonify({
+            "user_id": context.user_id,
+            "tenant_id": context.tenant_id,
+            "role": context.role,
+        }), 200
+    except AuthenticationRequired:
+        return jsonify({"error": "authentication_required"}), 401
+    except TenantAccessDenied:
+        return jsonify({"error": "tenant_access_denied"}), 403
+    except Exception:
+        app.logger.exception("Tenant identity lookup failed")
+        return jsonify({"error": "identity_service_unavailable"}), 503
 
 
 @app.route("/login", methods=["GET", "POST"])
