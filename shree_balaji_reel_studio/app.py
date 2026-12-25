@@ -21,6 +21,8 @@ from tenant_auth import (
     TenantAccessDenied,
     resolve_tenant_context,
 )
+from tenant_media import register_tenant_media_routes
+from tenant_render import register_tenant_render_routes
 
 SHOP = "SHREE BALAJI TRADERS"
 ALLOWED = {".mp4", ".mov", ".m4v", ".jpg", ".jpeg", ".png", ".webp"}
@@ -40,6 +42,7 @@ SUPABASE_KEY = os.environ["SUPABASE_KEY"]
 BUCKET = os.environ.get("SUPABASE_BUCKET", "reel-media")
 APP_PASSWORD = os.environ["APP_PASSWORD"]
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+register_tenant_media_routes(app, supabase, BUCKET)
 
 
 def login_required(fn):
@@ -92,7 +95,7 @@ def font(size, bold=False):
     return ImageFont.load_default()
 
 
-def make_branded_image(src, dest, title, subtitle):
+def make_branded_image(src, dest, title, subtitle, brand_name=SHOP):
     im = Image.open(src).convert("RGB")
     w, h = im.size
     scale = min(1080 / w, 1450 / h)
@@ -102,7 +105,7 @@ def make_branded_image(src, dest, title, subtitle):
     canvas.paste(im, ((1080 - nw) // 2, 180 + (1450 - nh) // 2))
     d = ImageDraw.Draw(canvas)
     d.rectangle((0, 0, 1080, 150), fill=(25, 22, 20))
-    d.text((55, 48), SHOP, font=font(42, True), fill=(244, 218, 170))
+    d.text((55, 48), brand_name, font=font(42, True), fill=(244, 218, 170))
     d.rectangle((0, 1640, 1080, 1920), fill=(25, 22, 20))
     d.text((55, 1680), title[:48], font=font(48, True), fill=(255, 255, 255))
     d.text((55, 1760), subtitle[:65], font=font(30), fill=(235, 215, 185))
@@ -110,13 +113,13 @@ def make_branded_image(src, dest, title, subtitle):
     canvas.save(dest, quality=92)
 
 
-def make_end_card(dest, contact):
+def make_end_card(dest, contact, brand_name=SHOP, category_label="Your Collection"):
     im = Image.new("RGB", (1080, 1920), (24, 22, 22))
     d = ImageDraw.Draw(im)
     d.rectangle((45, 45, 1035, 1875), outline=(205, 165, 105), width=4)
     d.text((90, 650), "NEW COLLECTION", font=font(48, True), fill=(224, 196, 151))
-    d.text((90, 760), SHOP, font=font(62, True), fill="white")
-    d.text((90, 900), "Wholesale Clothing", font=font(38), fill=(232, 220, 204))
+    d.text((90, 760), brand_name, font=font(62, True), fill="white")
+    d.text((90, 900), category_label, font=font(38), fill=(232, 220, 204))
     d.text((90, 1080), "DM us for catalogue & details", font=font(34), fill=(224, 196, 151))
     if contact.strip():
         d.text((90, 1170), contact[:50], font=font(32, True), fill="white")
@@ -130,7 +133,7 @@ def run(cmd):
         raise RuntimeError((result.stderr or result.stdout)[-1800:])
 
 
-def build_reel(jobdir, files, title, description, contact, jobid):
+def build_reel(jobdir, files, title, description, contact, jobid, brand_name=SHOP, category_label="Your Collection"):
     ff = get_ffmpeg()
     segments = []
     for i, src in enumerate(files):
@@ -138,7 +141,7 @@ def build_reel(jobdir, files, title, description, contact, jobid):
         segment = jobdir / f"segment_{i:02d}.mp4"
         if ext in {".jpg", ".jpeg", ".png", ".webp"}:
             branded = jobdir / f"branded_{i:02d}.jpg"
-            make_branded_image(src, branded, title or "New Arrival", description or "Fresh collection available")
+            make_branded_image(src, branded, title or "New Arrival", description or "Fresh collection available", brand_name)
             run([
                 ff, "-y", "-loop", "1", "-i", str(branded),
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
@@ -162,7 +165,7 @@ def build_reel(jobdir, files, title, description, contact, jobid):
         segments.append(segment)
 
     end_image = jobdir / "endcard.jpg"
-    make_end_card(end_image, contact)
+    make_end_card(end_image, contact, brand_name, category_label)
     end_segment = jobdir / "endcard.mp4"
     run([
         ff, "-y", "-loop", "1", "-i", str(end_image),
@@ -180,15 +183,15 @@ def build_reel(jobdir, files, title, description, contact, jobid):
     return output
 
 
-def make_caption(title, description, contact):
+def make_caption(title, description, contact, brand_name=SHOP):
     product = title.strip() or "New Collection"
     desc = description.strip() or "Fresh designs and styles are now available."
     cta = f"\n📲 {contact.strip()}" if contact.strip() else "\n📩 DM us for catalogue, prices & details."
     return (
-        f"✨ NEW ARRIVAL at Shree Balaji Traders ✨\n\n"
+        f"✨ NEW ARRIVAL at {brand_name} ✨\n\n"
         f"{product} — {desc}\n\n"
-        f"Wholesale collection | Enquiries welcome.{cta}\n\n"
-        "#ShreeBalajiTraders #WholesaleClothing #KotaShopping #EthnicWear #NewCollection"
+        f"Discover what’s new | Enquiries welcome.{cta}\n\n"
+        "#NewCollection #ShopNow #SmallBusinessIndia"
     )
 
 
@@ -523,6 +526,9 @@ def caption(jid):
 def too_large(_error):
     flash("The total upload is too large. Please upload fewer or smaller files.")
     return redirect(url_for("index"))
+
+
+register_tenant_render_routes(app, supabase, BUCKET, build_reel, make_caption)
 
 
 if __name__ == "__main__":
