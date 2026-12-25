@@ -21,6 +21,8 @@ from tenant_auth import (
     TenantAccessDenied,
     resolve_tenant_context,
 )
+from tenant_media import register_tenant_media_routes
+from tenant_render import register_tenant_render_routes
 
 SHOP = "SHREE BALAJI TRADERS"
 ALLOWED = {".mp4", ".mov", ".m4v", ".jpg", ".jpeg", ".png", ".webp"}
@@ -40,6 +42,7 @@ SUPABASE_KEY = os.environ["SUPABASE_KEY"]
 BUCKET = os.environ.get("SUPABASE_BUCKET", "reel-media")
 APP_PASSWORD = os.environ["APP_PASSWORD"]
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+register_tenant_media_routes(app, supabase, BUCKET)
 
 
 def login_required(fn):
@@ -92,7 +95,7 @@ def font(size, bold=False):
     return ImageFont.load_default()
 
 
-def make_branded_image(src, dest, title, subtitle):
+def make_branded_image(src, dest, title, subtitle, brand_name=SHOP):
     im = Image.open(src).convert("RGB")
     w, h = im.size
     scale = min(1080 / w, 1450 / h)
@@ -102,7 +105,7 @@ def make_branded_image(src, dest, title, subtitle):
     canvas.paste(im, ((1080 - nw) // 2, 180 + (1450 - nh) // 2))
     d = ImageDraw.Draw(canvas)
     d.rectangle((0, 0, 1080, 150), fill=(25, 22, 20))
-    d.text((55, 48), SHOP, font=font(42, True), fill=(244, 218, 170))
+    d.text((55, 48), brand_name, font=font(42, True), fill=(244, 218, 170))
     d.rectangle((0, 1640, 1080, 1920), fill=(25, 22, 20))
     d.text((55, 1680), title[:48], font=font(48, True), fill=(255, 255, 255))
     d.text((55, 1760), subtitle[:65], font=font(30), fill=(235, 215, 185))
@@ -110,13 +113,13 @@ def make_branded_image(src, dest, title, subtitle):
     canvas.save(dest, quality=92)
 
 
-def make_end_card(dest, contact):
+def make_end_card(dest, contact, brand_name=SHOP, category_label="Your Collection"):
     im = Image.new("RGB", (1080, 1920), (24, 22, 22))
     d = ImageDraw.Draw(im)
     d.rectangle((45, 45, 1035, 1875), outline=(205, 165, 105), width=4)
     d.text((90, 650), "NEW COLLECTION", font=font(48, True), fill=(224, 196, 151))
-    d.text((90, 760), SHOP, font=font(62, True), fill="white")
-    d.text((90, 900), "Wholesale Clothing", font=font(38), fill=(232, 220, 204))
+    d.text((90, 760), brand_name, font=font(62, True), fill="white")
+    d.text((90, 900), category_label, font=font(38), fill=(232, 220, 204))
     d.text((90, 1080), "DM us for catalogue & details", font=font(34), fill=(224, 196, 151))
     if contact.strip():
         d.text((90, 1170), contact[:50], font=font(32, True), fill="white")
@@ -130,7 +133,7 @@ def run(cmd):
         raise RuntimeError((result.stderr or result.stdout)[-1800:])
 
 
-def build_reel(jobdir, files, title, description, contact, jobid):
+def build_reel(jobdir, files, title, description, contact, jobid, brand_name=SHOP, category_label="Your Collection"):
     ff = get_ffmpeg()
     segments = []
     for i, src in enumerate(files):
@@ -138,7 +141,7 @@ def build_reel(jobdir, files, title, description, contact, jobid):
         segment = jobdir / f"segment_{i:02d}.mp4"
         if ext in {".jpg", ".jpeg", ".png", ".webp"}:
             branded = jobdir / f"branded_{i:02d}.jpg"
-            make_branded_image(src, branded, title or "New Arrival", description or "Fresh collection available")
+            make_branded_image(src, branded, title or "New Arrival", description or "Fresh collection available", brand_name)
             run([
                 ff, "-y", "-loop", "1", "-i", str(branded),
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
@@ -162,7 +165,7 @@ def build_reel(jobdir, files, title, description, contact, jobid):
         segments.append(segment)
 
     end_image = jobdir / "endcard.jpg"
-    make_end_card(end_image, contact)
+    make_end_card(end_image, contact, brand_name, category_label)
     end_segment = jobdir / "endcard.mp4"
     run([
         ff, "-y", "-loop", "1", "-i", str(end_image),
@@ -180,15 +183,15 @@ def build_reel(jobdir, files, title, description, contact, jobid):
     return output
 
 
-def make_caption(title, description, contact):
+def make_caption(title, description, contact, brand_name=SHOP):
     product = title.strip() or "New Collection"
     desc = description.strip() or "Fresh designs and styles are now available."
     cta = f"\n📲 {contact.strip()}" if contact.strip() else "\n📩 DM us for catalogue, prices & details."
     return (
-        f"✨ NEW ARRIVAL at Shree Balaji Traders ✨\n\n"
+        f"✨ NEW ARRIVAL at {brand_name} ✨\n\n"
         f"{product} — {desc}\n\n"
-        f"Wholesale collection | Enquiries welcome.{cta}\n\n"
-        "#ShreeBalajiTraders #WholesaleClothing #KotaShopping #EthnicWear #NewCollection"
+        f"Discover what’s new | Enquiries welcome.{cta}\n\n"
+        "#NewCollection #ShopNow #SmallBusinessIndia"
     )
 
 
@@ -213,6 +216,149 @@ def api_me():
     except Exception:
         app.logger.exception("Tenant identity lookup failed")
         return jsonify({"error": "identity_service_unavailable"}), 503
+
+
+
+def _api_tenant_context():
+    """Resolve the caller's active membership for the tenant selected in headers."""
+    try:
+        return resolve_tenant_context(
+            supabase,
+            request.headers.get("Authorization"),
+            request.headers.get("X-Tenant-ID"),
+        ), None
+    except AuthenticationRequired:
+        return None, (jsonify({"error": "authentication_required"}), 401)
+    except TenantAccessDenied:
+        return None, (jsonify({"error": "tenant_access_denied"}), 403)
+    except Exception:
+        app.logger.exception("Tenant authorization lookup failed")
+        return None, (jsonify({"error": "identity_service_unavailable"}), 503)
+
+
+def _project_response(project):
+    """Return only the project fields intended for the tenant API."""
+    fields = (
+        "id", "tenant_id", "product_id", "created_by", "title",
+        "description", "contact_details", "language", "template_key",
+        "status", "caption", "approved_at", "approved_by",
+        "created_at", "updated_at",
+    )
+    return {key: project.get(key) for key in fields}
+
+
+@app.route("/api/projects", methods=["GET"])
+def api_list_projects():
+    """List projects belonging only to the authenticated caller's selected tenant."""
+    context, error = _api_tenant_context()
+    if error:
+        return error
+
+    try:
+        response = (
+            supabase.table("reel_projects")
+            .select(
+                "id, tenant_id, product_id, created_by, title, description, "
+                "contact_details, language, template_key, status, caption, "
+                "approved_at, approved_by, created_at, updated_at"
+            )
+            .eq("tenant_id", context.tenant_id)
+            .order("created_at", desc=True)
+            .limit(100)
+            .execute()
+        )
+        return jsonify({
+            "tenant_id": context.tenant_id,
+            "projects": [_project_response(row) for row in (response.data or [])],
+        }), 200
+    except Exception:
+        app.logger.exception("Tenant project listing failed")
+        return jsonify({"error": "project_service_unavailable"}), 503
+
+
+@app.route("/api/projects", methods=["POST"])
+def api_create_project():
+    """Create a draft project after verifying tenant membership and editor role."""
+    context, error = _api_tenant_context()
+    if error:
+        return error
+    if context.role not in {"owner", "admin", "editor"}:
+        return jsonify({"error": "insufficient_role"}), 403
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "invalid_request_body"}), 400
+
+    allowed = {"title", "description", "contact_details", "language", "template_key", "product_id"}
+    if set(payload) - allowed:
+        return jsonify({"error": "unsupported_fields"}), 400
+
+    title = payload.get("title")
+    description = payload.get("description")
+    language = payload.get("language", "hi")
+    template_key = payload.get("template_key")
+    contact_details = payload.get("contact_details", {})
+    product_id = payload.get("product_id")
+
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 160:
+        return jsonify({"error": "invalid_title"}), 400
+    if description is not None and (not isinstance(description, str) or len(description) > 2000):
+        return jsonify({"error": "invalid_description"}), 400
+    if not isinstance(language, str) or not language.strip() or len(language) > 10:
+        return jsonify({"error": "invalid_language"}), 400
+    if template_key is not None and (not isinstance(template_key, str) or len(template_key) > 80):
+        return jsonify({"error": "invalid_template_key"}), 400
+    if not isinstance(contact_details, dict) or len(json.dumps(contact_details)) > 4000:
+        return jsonify({"error": "invalid_contact_details"}), 400
+    if product_id is not None:
+        try:
+            product_id = str(uuid.UUID(str(product_id)))
+        except (ValueError, TypeError, AttributeError):
+            return jsonify({"error": "invalid_product_id"}), 400
+
+    project = {
+        "tenant_id": context.tenant_id,
+        "created_by": context.user_id,
+        "title": title.strip(),
+        "description": description.strip() if isinstance(description, str) else None,
+        "contact_details": contact_details,
+        "language": language.strip(),
+        "template_key": template_key.strip() if isinstance(template_key, str) else None,
+        "status": "draft",
+    }
+    if product_id:
+        try:
+            product_rows = (
+                supabase.table("products")
+                .select("id")
+                .eq("tenant_id", context.tenant_id)
+                .eq("id", product_id)
+                .eq("is_active", True)
+                .limit(1)
+                .execute()
+                .data
+            )
+        except Exception:
+            app.logger.exception("Tenant product validation failed")
+            return jsonify({"error": "project_service_unavailable"}), 503
+        if not product_rows:
+            return jsonify({"error": "invalid_product_id"}), 400
+        project["product_id"] = product_id
+
+    try:
+        response = (
+            supabase.table("reel_projects")
+            .insert(project)
+            .execute()
+        )
+        if not response.data:
+            app.logger.error("Project insert returned no row for tenant %s", context.tenant_id)
+            return jsonify({"error": "project_creation_failed"}), 503
+        return jsonify({"project": _project_response(response.data[0])}), 201
+    except Exception:
+        # Do not expose database details, SQL, or tenant identifiers in errors.
+        app.logger.exception("Tenant project creation failed")
+        return jsonify({"error": "project_creation_failed"}), 503
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -380,6 +526,9 @@ def caption(jid):
 def too_large(_error):
     flash("The total upload is too large. Please upload fewer or smaller files.")
     return redirect(url_for("index"))
+
+
+register_tenant_render_routes(app, supabase, BUCKET, build_reel, make_caption)
 
 
 if __name__ == "__main__":
